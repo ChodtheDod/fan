@@ -180,6 +180,10 @@
   let interrupted = false;  // paused by something else (alarm, call, Siri...)
 
 
+  // Tell iPhone this is a media player, so it keeps Fan's play button on the lock screen.
+  // (This never starts sound by itself, so it can't cut off an alarm.)
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+
   // ---------- On-device storage (IndexedDB) ----------
   // Works around an iPhone bug where the first database open after launch can hang.
   let idbReady = null;
