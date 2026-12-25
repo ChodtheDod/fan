@@ -1,6 +1,6 @@
 // Saves the app on the phone so it opens with no signal.
 // Bump VERSION whenever any app file changes so phones pick up the update.
-const VERSION = 'fan-v7';
+const VERSION = 'fan-v8';
 const SHELL = './';
 const ASSETS = [
   './manifest.webmanifest',

@@ -163,7 +163,7 @@
   </label>
   <button id="closeSheet" class="pill ghost">Done</button>
   <p id="note" class="note"></p>
-  <p class="note">Version 7</p>
+  <p class="note">Version 8</p>
 </div>
 
 <audio id="snd" loop preload="auto" playsinline></audio>
@@ -184,6 +184,16 @@
   // Tell iPhone this is a media player, so it keeps Fan's play button on the lock screen.
   // (This never starts sound by itself, so it can't cut off an alarm.)
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+
+  // Ask iPhone for the speaker again (it can stay silent after a lock-screen pause).
+  function reclaimAudio() {
+    try {
+      if (navigator.audioSession) {
+        navigator.audioSession.type = 'auto';
+        navigator.audioSession.type = 'playback';
+      }
+    } catch (e) {}
+  }
 
   // ---------- On-device storage (IndexedDB) ----------
   // Works around an iPhone bug where the first database open after launch can hang.
@@ -320,7 +330,7 @@
     if (hasSound) $('status').textContent = "Couldn't play this file";
   });
 
-  $('toggle').addEventListener('click', () => (audio.paused ? start() : stop()));
+  $('toggle').addEventListener('click', () => { if (audio.paused) { reclaimAudio(); start(); } else stop(); });
   $('tapcatch').addEventListener('click', () => start());
 
   // Lock screen / Control Center buttons. Re-applied every time the sound starts,
@@ -333,7 +343,11 @@
         artist: 'Sleep sound',
         artwork: [{ src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }]
       });
-      navigator.mediaSession.setActionHandler('play', () => start());
+      navigator.mediaSession.setActionHandler('play', () => {
+        reclaimAudio();
+        if (currentBlob) setSource(currentBlob);   // fresh player so the sound comes back
+        start(true);
+      });
       navigator.mediaSession.setActionHandler('pause', stop);
       try { navigator.mediaSession.setActionHandler('stop', stop); } catch (e) {}
       ['seekbackward', 'seekforward', 'previoustrack', 'nexttrack', 'seekto'].forEach((a) => {
