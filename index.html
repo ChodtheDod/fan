@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fan">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Fan</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body {
+    margin: 0; height: 100%; background: #000; color: #ece9ff;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    overflow: hidden; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+
+  /* ---------- Space background ---------- */
+  .sky { position: fixed; inset: 0; overflow: hidden; z-index: 0; background: #000; }
+  .nebula {
+    position: absolute; inset: -14%;
+    background: #000 url(nebula.jpg) center / cover no-repeat;
+    opacity: .9; will-change: transform;
+    animation: drift 160s ease-in-out infinite alternate;
+  }
+  @keyframes drift {
+    0%   { transform: translate3d(-4%, -3%, 0) scale(1.04) rotate(-1.5deg); }
+    50%  { transform: translate3d( 2%,  3%, 0) scale(1.13) rotate( 0.5deg); }
+    100% { transform: translate3d( 4%, -2%, 0) scale(1.07) rotate( 2deg); }
+  }
+  .stars { position: absolute; background: url(stars.png) repeat; will-change: transform; }
+  .s1 {
+    top: -512px; left: -512px; width: calc(100% + 1024px); height: calc(100% + 1024px);
+    background-size: 512px 512px; opacity: .5;
+    animation: pan1 260s linear infinite;
+  }
+  .s2 {
+    top: -768px; left: -768px; width: calc(100% + 1536px); height: calc(100% + 1536px);
+    background-size: 768px 768px; opacity: .3;
+    animation: pan2 420s linear infinite, twinkle 7s ease-in-out infinite alternate;
+  }
+  @keyframes pan1 { to { transform: translate3d(512px, 512px, 0); } }
+  @keyframes pan2 { to { transform: translate3d(-768px, 768px, 0); } }
+  @keyframes twinkle { from { opacity: .12; } to { opacity: .42; } }
+  .vignette {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 0%, rgba(0,0,0,.22) 55%, rgba(0,0,0,.72) 100%);
+  }
+
+  /* ---------- Layout ---------- */
+  main {
+    position: relative; z-index: 1; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  #player { display: flex; flex-direction: column; align-items: center; gap: 26px; }
+
+  .orb {
+    width: 136px; height: 136px; border-radius: 50%; position: relative;
+    border: 1px solid rgba(255,255,255,.16);
+    background: rgba(14,10,30,.38);
+    -webkit-backdrop-filter: blur(14px) saturate(140%); backdrop-filter: blur(14px) saturate(140%);
+    color: #f4f1ff; display: grid; place-items: center; cursor: pointer; padding: 0;
+    box-shadow: 0 10px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08);
+    transition: transform .15s ease;
+  }
+  .orb:active { transform: scale(.95); }
+  .orb svg { width: 46px; height: 46px; fill: currentColor; grid-area: 1 / 1; transition: opacity .25s ease, transform .25s ease; }
+  .i-play { transform: translateX(3px); }
+  body.playing .i-play { opacity: 0; transform: translateX(3px) scale(.7); }
+  body:not(.playing) .i-stop { opacity: 0; transform: scale(.7); }
+  .orb::before {
+    content: ""; position: absolute; inset: -16px; border-radius: 50%;
+    border: 1px solid rgba(190,170,255,.3); opacity: 0;
+  }
+  body.playing .orb::before { animation: breathe 6s ease-in-out infinite; }
+  @keyframes breathe {
+    0%, 100% { opacity: .12; transform: scale(.96); }
+    50%      { opacity: .55; transform: scale(1.04); }
+  }
+  .status {
+    margin: 0; min-height: 1em; font-size: 12px; letter-spacing: .24em; text-transform: uppercase;
+    color: rgba(236,233,255,.6);
+  }
+  body.waiting .status { animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { color: rgba(236,233,255,.95); } }
+
+  /* ---------- Setup card + options sheet ---------- */
+  .card {
+    width: min(330px, calc(100vw - 40px)); text-align: center; padding: 28px 22px 22px; border-radius: 26px;
+    background: rgba(12,9,26,.58); border: 1px solid rgba(255,255,255,.1);
+    -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  }
+  .card h1 { font-size: 22px; margin: 0 0 8px; font-weight: 600; }
+  .card p { margin: 0 0 22px; color: rgba(236,233,255,.7); font-size: 15px; line-height: 1.4; }
+  .pill {
+    display: block; position: relative; overflow: hidden; text-align: center; width: 100%;
+    padding: 15px 18px; border-radius: 14px; font: inherit; font-size: 16px; font-weight: 500;
+    background: rgba(255,255,255,.12); color: #f4f1ff; border: 1px solid rgba(255,255,255,.14); cursor: pointer;
+  }
+  .pill.ghost { background: transparent; }
+  .pill input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .note { margin: 4px 0 0; font-size: 12px; color: rgba(236,233,255,.5); text-align: center; line-height: 1.4; }
+
+  .tapcatch { position: fixed; inset: 0; z-index: 5; background: transparent; border: 0; padding: 0; }
+  .menu-btn {
+    position: fixed; z-index: 6; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom));
+    width: 48px; height: 48px; border: 0; background: transparent; color: rgba(255,255,255,.3);
+    font-size: 15px; letter-spacing: 2px; padding: 0;
+  }
+  .sheet {
+    position: fixed; z-index: 7; left: 14px; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom));
+    padding: 16px; border-radius: 22px; display: flex; flex-direction: column; gap: 10px;
+    background: rgba(16,12,32,.78); border: 1px solid rgba(255,255,255,.1);
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  }
+</style>
+</head>
+<body>
+<div class="sky" aria-hidden="true">
+  <div class="nebula"></div>
+  <div class="stars s2"></div>
+  <div class="stars s1"></div>
+  <div class="vignette"></div>
+</div>
+
+<main>
+  <section id="player" hidden>
+    <button id="toggle" class="orb" aria-label="Play">
+      <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4.8v14.4a.9.9 0 0 0 1.37.77l11.3-7.2a.9.9 0 0 0 0-1.54L8.87 4.03A.9.9 0 0 0 7.5 4.8z"/></svg>
+      <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.2"/></svg>
+    </button>
+    <p id="status" class="status"></p>
+  </section>
+
+  <section id="setup" hidden>
+    <div class="card">
+      <h1>Add your fan sound</h1>
+      <p>Pick the sound file once. It stays on this phone only, and works with no signal.</p>
+      <label class="pill">Choose sound file
+        <input id="file1" type="file" accept="audio/*,.m4a,.mp3,.wav,.aac,.caf">
+      </label>
+      <p id="setupNote" class="note"></p>
+    </div>
+  </section>
+</main>
+
+<button id="tapcatch" class="tapcatch" aria-label="Start sound" hidden></button>
+<button id="menuBtn" class="menu-btn" aria-label="Options" hidden>•••</button>
+<div id="sheet" class="sheet" hidden>
+  <label class="pill">Replace sound
+    <input id="file2" type="file" accept="audio/*,.m4a,.mp3,.wav,.aac,.caf">
+  </label>
+  <button id="closeSheet" class="pill ghost">Done</button>
+  <p id="note" class="note"></p>
+</div>
+
+<audio id="snd" loop preload="auto" playsinline></audio>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const audio = $('snd');
+  let objectUrl = null;
+  let needsTap = false;     // iOS blocked auto-start; waiting for one tap
+  let hiddenAt = 0;
+  let hasSound = false;
+  let loading = false;
+  let userStopped = false;  // true only when YOU hit stop (app button or lock screen)
+  let interrupted = false;  // paused by something else (alarm, call, Siri...)
+
+
+  // ---------- On-device storage (IndexedDB) ----------
+  // Works around an iPhone bug where the first database open after launch can hang.
+  let idbReady = null;
+  function idbWarmup() {
+    if (idbReady) return idbReady;
+    idbReady = new Promise((resolve) => {
+      if (!indexedDB.databases) return resolve();
+      let done = false;
+      const finish = () => { if (!done) { done = true; clearInterval(iv); resolve(); } };
+      const poke = () => indexedDB.databases().then(finish, finish);
+      const iv = setInterval(poke, 100);
+      poke();
+      setTimeout(finish, 1500);
+    });
+    return idbReady;
+  }
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+  async function openDb() {
+    await idbWarmup();
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('fan-app', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('kv');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function dbGet(key) {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const r = db.transaction('kv').objectStore('kv').get(key);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+  }
+  async function dbSet(key, value) {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  // The sound is saved as raw bytes and played from memory. Older versions saved it
+  // as a file-style Blob, which iPhone can refuse to play after the app restarts.
+  async function loadSaved() {
+    let v = null;
+    for (let i = 0; i < 2 && v === null; i++) {
+      try { v = (await withTimeout(dbGet('sound'), 4000)) || undefined; } catch (e) { v = null; }
+    }
+    if (v === null) return { blob: null, failed: true };
+    if (!v) return { blob: null, failed: false };
+    try {
+      if (v instanceof Blob) {
+        const buf = await v.arrayBuffer();
+        const rec = { buf, type: v.type || 'audio/mp4' };
+        try { await dbSet('sound', rec); } catch (e) {}
+        return { blob: new Blob([buf], { type: rec.type }) };
+      }
+      if (v.buf) return { blob: new Blob([v.buf], { type: v.type || 'audio/mp4' }) };
+    } catch (e) {}
+    return { blob: null, failed: true };
+  }
+
+  // ---------- Playback ----------
+  let currentBlob = null;
+  function setSource(blob) {
+    currentBlob = blob;
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = URL.createObjectURL(blob);
+    audio.src = objectUrl;
+    audio.load();
+    hasSound = true;
+  }
+
+  function render() {
+    const playing = !audio.paused;
+    document.body.classList.toggle('playing', playing);
+    document.body.classList.toggle('waiting', needsTap && !playing);
+    $('toggle').setAttribute('aria-label', playing ? 'Stop' : 'Play');
+    $('status').textContent = loading ? 'Loading…'
+      : playing ? 'Playing'
+      : needsTap ? 'Tap anywhere to start'
+      : (interrupted && !userStopped) ? 'Paused · tap to resume'
+      : 'Stopped';
+    $('tapcatch').hidden = !(needsTap && !playing && hasSound);
+    if ('mediaSession' in navigator) {
+      try { navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'; } catch (e) {}
+    }
+  }
+
+  // play() is called synchronously so it counts as part of a tap when there is one.
+  // If iOS left the player stuck after an interruption, reload the sound and try once more.
+  function start(retried) {
+    if (!hasSound) return;
+    userStopped = false;
+    if (audio.error && currentBlob) setSource(currentBlob);
+    const p = audio.play();
+    if (p && p.then) {
+      p.then(() => { needsTap = false; interrupted = false; render(); })
+       .catch((err) => {
+         if (!retried && currentBlob && (!err || err.name !== 'NotAllowedError')) {
+           setSource(currentBlob);
+           return start(true);
+         }
+         if (err && err.name === 'NotAllowedError') needsTap = true;
+         else if (err && err.name !== 'AbortError') $('status').textContent = "Couldn't play this file";
+         render();
+       });
+    }
+  }
+  function stop() {
+    userStopped = true;
+    interrupted = false;
+    needsTap = false;
+    audio.pause();
+    render();
+  }
+
+  // No automatic restart: a web app can't tell a ringing alarm from a snoozed one,
+  // and restarting the fan while the alarm rings cuts the alarm off.
+  // After an alarm, tap play on the lock screen or open the app.
+  audio.addEventListener('pause', () => {
+    if (!userStopped && hasSound) interrupted = true;
+    render();
+  });
+  ['play', 'playing', 'ended'].forEach((ev) => audio.addEventListener(ev, render));
+
+  audio.addEventListener('error', () => {
+    if (hasSound) $('status').textContent = "Couldn't play this file";
+  });
+
+  $('toggle').addEventListener('click', () => (audio.paused ? start() : stop()));
+  $('tapcatch').addEventListener('click', () => start());
+
+  // Lock screen / Control Center buttons
+  if ('mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: 'Fan',
+        artist: 'Sleep sound',
+        artwork: [{ src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }]
+      });
+      navigator.mediaSession.setActionHandler('play', () => start());
+      navigator.mediaSession.setActionHandler('pause', stop);
+      try { navigator.mediaSession.setActionHandler('stop', stop); } catch (e) {}
+      ['seekbackward', 'seekforward', 'previoustrack', 'nexttrack', 'seekto'].forEach((a) => {
+        try { navigator.mediaSession.setActionHandler(a, null); } catch (e) {}
+      });
+    } catch (e) {}
+  }
+
+  // Opening the app again starts the sound: right away if something else paused it,
+  // or after being away a bit if you had stopped it yourself.
+  function onReturn() {
+    if (!hasSound || !audio.paused) return;
+    if ((interrupted && !userStopped) || Date.now() - hiddenAt > 30000) start();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    onReturn();
+  });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) onReturn(); });
+
+  // ---------- Choosing / replacing the sound ----------
+  async function onFile(input) {
+    const f = input.files && input.files[0];
+    if (!f) return;
+    $('status').textContent = 'Saving…';
+    const type = f.type || 'audio/mp4';
+    let buf = null;
+    try { buf = await f.arrayBuffer(); } catch (e) {}
+    const blob = buf ? new Blob([buf], { type }) : f;
+    let saved = false;
+    if (buf) { try { await withTimeout(dbSet('sound', { buf, type }), 15000); saved = true; } catch (e) {} }
+    $('setupNote').textContent = '';
+    setSource(blob);
+    showPlayer();
+    $('sheet').hidden = true;
+    $('note').textContent = saved ? 'Sound saved on this phone.' : "Couldn't save the sound on this phone; it will play until the app closes.";
+    input.value = '';
+    start();
+  }
+  $('file1').addEventListener('change', (e) => onFile(e.target));
+  $('file2').addEventListener('change', (e) => onFile(e.target));
+
+  $('menuBtn').addEventListener('click', () => { $('sheet').hidden = !$('sheet').hidden; });
+  $('closeSheet').addEventListener('click', () => { $('sheet').hidden = true; });
+
+  function showPlayer() {
+    $('setup').hidden = true; $('player').hidden = false; $('menuBtn').hidden = false;
+    render();
+  }
+  function showSetup(note) {
+    $('player').hidden = true; $('setup').hidden = false; $('menuBtn').hidden = true;
+    $('setupNote').textContent = note || '';
+  }
+
+  // ---------- Boot ----------
+  (async () => {
+    loading = true;
+    showPlayer();
+    const saved = await loadSaved();
+    loading = false;
+    if (saved.blob) {
+      setSource(saved.blob);
+      showPlayer();
+      start();
+    } else {
+      showSetup(saved.failed ? "Couldn't read the saved sound. Choose it once more and it will stick." : '');
+    }
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  })();
+
+  // Offline support: cache the app on the phone.
+  // When a new version arrives, switch to it (but never while the sound is playing).
+  try {
+    if ('serviceWorker' in navigator) {
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !reloading && audio.paused) { reloading = true; location.reload(); }
+      });
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
