@@ -287,7 +287,8 @@
     if (p && p.then) {
       p.then(() => { needsTap = false; interrupted = false; render(); })
        .catch((err) => {
-         if (!retried && currentBlob && (!err || err.name !== 'NotAllowedError')) {
+         const broken = audio.error || (err && err.name === 'NotSupportedError');
+         if (!retried && currentBlob && broken) {
            setSource(currentBlob);
            return start(true);
          }
@@ -321,8 +322,10 @@
   $('toggle').addEventListener('click', () => (audio.paused ? start() : stop()));
   $('tapcatch').addEventListener('click', () => start());
 
-  // Lock screen / Control Center buttons
-  if ('mediaSession' in navigator) {
+  // Lock screen / Control Center buttons. Re-applied every time the sound starts,
+  // because iPhone can drop the connection after an alarm or a reload.
+  function setupLockScreen() {
+    if (!('mediaSession' in navigator)) return;
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: 'Fan',
@@ -335,8 +338,12 @@
       ['seekbackward', 'seekforward', 'previoustrack', 'nexttrack', 'seekto'].forEach((a) => {
         try { navigator.mediaSession.setActionHandler(a, null); } catch (e) {}
       });
+      navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
     } catch (e) {}
   }
+  setupLockScreen();
+  audio.addEventListener('playing', setupLockScreen);
+  audio.addEventListener('loadedmetadata', setupLockScreen);
 
   // Opening the app again starts the sound: right away if something else paused it,
   // or after being away a bit if you had stopped it yourself.
